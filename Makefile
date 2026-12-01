@@ -85,6 +85,8 @@ deb-package: linux-package
 	rm -rf build/$(DEB_PACKAGE)-$(VERSION)
 	cp build/$(LINUX_PACKAGE).tar.gz build/$(DEB_PACKAGE)_$(VERSION).orig.tar.gz
 	cp -R build/$(LINUX_PACKAGE) build/$(DEB_PACKAGE)-$(VERSION)
+	# debuild looks for the orig tarball of the latest changelog version
+	cd build/$(DEB_PACKAGE)-$(VERSION); dch --newversion $(VERSION)-1 --maintmaint --preserve --distribution unstable "Update to twemoji $(VERSION)."
 	cd build/$(DEB_PACKAGE)-$(VERSION); debuild -us -uc
 	# cd build/$(DEB_PACKAGE)-$(VERSION); debuild -S
 	# cd build dput ppa:eosrei/fonts $(DEB_PACKAGE)_$(VERSION)_source.changes

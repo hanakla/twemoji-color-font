@@ -1,0 +1,19 @@
+name: Debug deb package
+
+on: push
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y devscripts debhelper build-essential
+      - run: |
+          mkdir -p stub build
+          printf '#!/bin/sh\n' > stub/inkscape && chmod +x stub/inkscape
+          echo dummy > build/TwitterColorEmoji-SVGinOT.ttf
+          PATH=$PWD/stub:$PATH make -o build/TwitterColorEmoji-SVGinOT.ttf deb-package
+          ls build/*.deb
+          head -6 build/fonts-twemoji-svginot-*/debian/changelog
