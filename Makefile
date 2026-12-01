@@ -31,6 +31,13 @@ else
   INKSCAPE_EXPORT_FLAGS := --export-filename
 endif
 
+# Concurrent Inkscape instances abort with Gio::DBus::Error when they register
+# the same application ID, so give each one its own. The tag must be a valid
+# D-Bus name element: no leading digit and no hyphen.
+ifneq (, $(shell inkscape --help 2> /dev/null | grep -- --app-id-tag))
+  INKSCAPE_APP_ID_FLAGS = --app-id-tag=e$(subst -,_,$(*F))
+endif
+
 # There are two SVG source directories to keep the assets separate
 # from the additions
 SVG_TWEMOJI := assets/twemoji-svg
@@ -125,7 +132,7 @@ copy-extra: build/svg-bw
 # 3. Make the BMP into a Edge Detected PGM with mkbitmap
 # 4. Make the PGM into a black SVG trace with potrace
 build/svg-bw/%.svg: build/staging/%.svg | build/svg-bw
-	inkscape -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
+	inkscape $(INKSCAPE_APP_ID_FLAGS) -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
 	convert $(TMP)/$(*F).png -gravity center -extent 1066x1066 $(TMP)/$(*F).bmp
 	rm $(TMP)/$(*F).png
 	mkbitmap -g -s 1 -f 10 -o $(TMP)/$(*F).pgm $(TMP)/$(*F).bmp
