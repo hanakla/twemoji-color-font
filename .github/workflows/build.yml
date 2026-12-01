@@ -49,4 +49,5 @@ jobs:
             --title "Twemoji $version (Emoji ${version%.*})" \
             --notes "Twitter Color Emoji SVGinOT font built from Twemoji $version, supporting Emoji ${version%.*}." \
             build/*-"$version".zip \
-            build/*-Linux-"$version".tar.gz
+            build/*-Linux-"$version".tar.gz \
+            build/*_"$version"-1_all.deb
