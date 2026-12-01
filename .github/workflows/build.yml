@@ -25,8 +25,7 @@ jobs:
       - name: Build font
         run: |
           git clone https://github.com/13rac1/scfbuild.git SCFBuild
-          # Inkscape aborts with Gio::DBus::Error when no session bus is available
-          dbus-run-session -- make -j 4
+          make -j 4
 
       - name: Archive artifacts
         if: always()

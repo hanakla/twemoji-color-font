@@ -31,13 +31,6 @@ else
   INKSCAPE_EXPORT_FLAGS := --export-filename
 endif
 
-# Concurrent Inkscape instances abort with Gio::DBus::Error when they register
-# the same application ID, so give each one its own. The tag must be a valid
-# D-Bus name element: no leading digit and no hyphen.
-ifneq (, $(shell inkscape --help 2> /dev/null | grep -- --app-id-tag))
-  INKSCAPE_APP_ID_FLAGS = --app-id-tag=e$(subst -,_,$(*F))
-endif
-
 # There are two SVG source directories to keep the assets separate
 # from the additions
 SVG_TWEMOJI := assets/twemoji-svg
@@ -126,13 +119,14 @@ copy-extra: build/svg-bw
 	cp $(SVG_EXTRA_BW)/* build/svg-bw/
 
 # Create black SVG traces of the color SVGs to use as glyphs.
-# 1. Make the Twemoji SVG into a PNG with Inkscape
+# 1. Make the Twemoji SVG into a PNG with Inkscape. Inkscape runs one at a
+#    time because concurrent instances randomly abort with Gio::DBus::Error.
 # 2. Make the PNG into a BMP with ImageMagick and add margin by increasing the
 #    canvas size to allow the outer "stroke" to fit.
 # 3. Make the BMP into a Edge Detected PGM with mkbitmap
 # 4. Make the PGM into a black SVG trace with potrace
 build/svg-bw/%.svg: build/staging/%.svg | build/svg-bw
-	inkscape $(INKSCAPE_APP_ID_FLAGS) -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
+	flock $(TMP)/inkscape.lock inkscape -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
 	convert $(TMP)/$(*F).png -gravity center -extent 1066x1066 $(TMP)/$(*F).bmp
 	rm $(TMP)/$(*F).png
 	mkbitmap -g -s 1 -f 10 -o $(TMP)/$(*F).pgm $(TMP)/$(*F).bmp
