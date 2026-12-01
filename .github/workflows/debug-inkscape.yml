@@ -1,0 +1,37 @@
+name: Debug Inkscape
+
+on: push
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y inkscape gdb
+      - name: Serial without bus
+        continue-on-error: true
+        run: |
+          inkscape --version
+          for f in 1f004 1f17e 1f18e; do
+            inkscape -w 1000 -h 1000 --export-filename /tmp/$f.png assets/twemoji-svg/$f.svg && echo "OK $f" || echo "FAIL $f $?"
+          done
+      - name: Serial with bus
+        continue-on-error: true
+        run: |
+          dbus-run-session -- bash -c 'for f in 1f004 1f17e 1f18e; do
+            inkscape -w 1000 -h 1000 --export-filename /tmp/$f.png assets/twemoji-svg/$f.svg && echo "OK $f" || echo "FAIL $f $?"
+          done'
+      - name: Parallel with bus
+        continue-on-error: true
+        run: |
+          dbus-run-session -- bash -c 'for f in 1f004 1f0cf 1f170 1f171 1f17e 1f17f 1f18e 1f191; do
+            (inkscape -w 1000 -h 1000 --export-filename /tmp/p$f.png assets/twemoji-svg/$f.svg > /dev/null 2>&1 && echo "OK $f" || echo "FAIL $f $?") &
+          done; wait'
+      - name: Backtrace
+        continue-on-error: true
+        run: |
+          dbus-run-session -- bash -c 'for f in 1f004 1f0cf 1f170 1f171 1f17f 1f18e 1f191; do
+            inkscape -w 1000 -h 1000 --export-filename /tmp/b$f.png assets/twemoji-svg/$f.svg > /dev/null 2>&1 &
+          done
+          gdb -batch -ex run -ex bt --args inkscape -w 1000 -h 1000 --export-filename /tmp/b1f17e.png assets/twemoji-svg/1f17e.svg 2>&1 | grep -vE "^\[(New|Thread)" | tail -40
+          wait'
