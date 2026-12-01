@@ -5,6 +5,9 @@ on: workflow_dispatch
 jobs:
   update-twemoji:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
 
     steps:
       - name: Checkout repository
@@ -14,11 +17,14 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y jq
 
       - name: Download latest Twemoji release
+        id: download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          url=$(gh api repos/jdecked/twemoji/releases/latest | jq -er '.zipball_url')
-          gh api "$url" > twemoji-latest.zip
+          release=$(gh api repos/jdecked/twemoji/releases/latest)
+          tag=$(jq -er '.tag_name' <<< "$release")
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          gh api "$(jq -er '.zipball_url' <<< "$release")" > twemoji-latest.zip
 
       - name: Extract Twemoji archive
         run: unzip -o twemoji-latest.zip -d twemoji-latest
@@ -26,17 +32,26 @@ jobs:
       - name: Copy SVG files to assets/twemoji-svg
         run: |
           rm -rf assets/twemoji-svg/*
-          cp -r twemoji-latest/assets/svg/* assets/twemoji-svg/
+          # GitHub zipballs wrap the repository in a single "<owner>-<repo>-<sha>" directory
+          cp -r twemoji-latest/*/assets/svg/* assets/twemoji-svg/
+
+      # The build workflow releases the font under this version
+      - name: Set font version
+        run: sed -i "s/^VERSION := .*/VERSION := ${{ steps.download.outputs.version }}/" Makefile
+
       - name: Commit and create Pull Request
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet; then; exit 0; fi
+          if [ -z "$(git status --porcelain assets/twemoji-svg Makefile)" ]; then exit 0; fi
 
+          version=${{ steps.download.outputs.version }}
+          branch=update-twemoji-assets-${{ github.run_id }}
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b update-twemoji-assets-${{ github.run_id }}
-          git add assets/twemoji-svg
-          git commit -m "Update Twemoji assets to latest release"
-          gh pr create --title "Update Twemoji assets" --body "This PR updates the Twemoji assets to the latest release."
+          git checkout -b "$branch"
+          git add assets/twemoji-svg Makefile
+          git commit -m "Update Twemoji to $version"
+          git push origin "$branch"
+          gh pr create --title "Update Twemoji to $version" --body "This PR updates the Twemoji assets to $version."
 
