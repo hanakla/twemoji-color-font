@@ -19,16 +19,8 @@ DEB_PACKAGE := fonts-twemoji-svginot
 WINDOWS_TOOLS := windows
 WINDOWS_PACKAGE := build/$(FONT_PREFIX)-Win-$(VERSION)
 
-ifeq (, $(shell which inkscape))
-  $(error "No inkscape in PATH, it is required for fallback b/w variant.")
-endif
-
-ifeq (0, $(shell inkscape --export-png 1>&2 2> /dev/null; echo $$?))
-  # Inkscape < 1.0
-  INKSCAPE_EXPORT_FLAGS := --without-gui --export-png
-else
-  # Inkscape ≥ 1.0
-  INKSCAPE_EXPORT_FLAGS := --export-filename
+ifeq (, $(shell which rsvg-convert))
+  $(error "No rsvg-convert in PATH, it is required for fallback b/w variant.")
 endif
 
 # There are two SVG source directories to keep the assets separate
@@ -41,10 +33,9 @@ SVG_EXTRA_BW := assets/svg-bw
 
 # Create the lists of traced and color SVGs
 SVG_FILES := $(wildcard $(SVG_TWEMOJI)/*.svg) $(wildcard $(SVG_EXTRA)/*.svg)
-SVG_STAGE_FILES := $(patsubst $(SVG_TWEMOJI)/%.svg, build/stage/%.svg, $(SVG_FILES))
-SVG_STAGE_FILES := $(patsubst $(SVG_EXTRA)/%.svg, build/stage/%.svg, $(SVG_STAGE_FILES))
-SVG_BW_FILES := $(patsubst build/stage/%.svg, build/svg-bw/%.svg, $(SVG_STAGE_FILES))
-SVG_COLOR_FILES := $(patsubst build/stage/%.svg, build/svg-color/%.svg, $(SVG_STAGE_FILES))
+SVG_STAGE_FILES := $(patsubst $(SVG_TWEMOJI)/%.svg, build/staging/%.svg, $(SVG_FILES))
+SVG_STAGE_FILES := $(patsubst $(SVG_EXTRA)/%.svg, build/staging/%.svg, $(SVG_STAGE_FILES))
+SVG_BW_FILES := $(patsubst build/staging/%.svg, build/svg-bw/%.svg, $(SVG_STAGE_FILES))
 
 CPU_CORES := $(shell cat /proc/cpuinfo | grep processor | wc -l)
 
@@ -111,24 +102,23 @@ windows-package: $(REGULAR_FONT)
 	7z a -tzip -mx=9 $(WINDOWS_PACKAGE).zip ./$(WINDOWS_PACKAGE)
 
 # Build both versions of the fonts
-$(REGULAR_FONT): $(SVG_BW_FILES) $(SVG_COLOR_FILES) copy-extra
+$(REGULAR_FONT): $(SVG_BW_FILES) build/svg-color.stamp copy-extra
 	$(SCFBUILD) -c scfbuild.yml -o $(REGULAR_FONT) --font-version="$(VERSION)"
 
-$(MACOS_FONT): $(SVG_BW_FILES) $(SVG_COLOR_FILES) copy-extra
+$(MACOS_FONT): $(SVG_BW_FILES) build/svg-color.stamp copy-extra
 	$(SCFBUILD) -c scfbuild-macos.yml -o $(MACOS_FONT) --font-version="$(VERSION)"
 
 copy-extra: build/svg-bw
 	cp $(SVG_EXTRA_BW)/* build/svg-bw/
 
 # Create black SVG traces of the color SVGs to use as glyphs.
-# 1. Make the Twemoji SVG into a PNG with Inkscape. Inkscape runs one at a
-#    time because concurrent instances randomly abort with Gio::DBus::Error.
+# 1. Make the Twemoji SVG into a PNG with rsvg-convert
 # 2. Make the PNG into a BMP with ImageMagick and add margin by increasing the
 #    canvas size to allow the outer "stroke" to fit.
 # 3. Make the BMP into a Edge Detected PGM with mkbitmap
 # 4. Make the PGM into a black SVG trace with potrace
 build/svg-bw/%.svg: build/staging/%.svg | build/svg-bw
-	flock $(TMP)/inkscape.lock inkscape -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
+	rsvg-convert -w 1000 -h 1000 -o $(TMP)/$(*F).png $<
 	convert $(TMP)/$(*F).png -gravity center -extent 1066x1066 $(TMP)/$(*F).bmp
 	rm $(TMP)/$(*F).png
 	mkbitmap -g -s 1 -f 10 -o $(TMP)/$(*F).pgm $(TMP)/$(*F).bmp
@@ -136,9 +126,11 @@ build/svg-bw/%.svg: build/staging/%.svg | build/svg-bw
 	potrace --flat -s --height 2048pt --width 2048pt -o $@ $(TMP)/$(*F).pgm
 	rm $(TMP)/$(*F).pgm
 
-# Optimize/clean the color SVG files
-build/svg-color/%.svg: build/staging/%.svg | build/svg-color
-	svgo -i $< -o $@
+# Optimize/clean the color SVG files. svgo runs once for the whole directory
+# because starting Node.js for each file dominates the build time.
+build/svg-color.stamp: $(SVG_STAGE_FILES) | build/svg-color
+	svgo -q -f build/staging -o build/svg-color
+	touch $@
 
 # Copy the files from multiple directories into one source directory
 build/staging/%.svg: $(SVG_TWEMOJI)/%.svg | build/staging

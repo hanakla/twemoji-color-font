@@ -15,7 +15,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install inkscape potrace npm nodejs fontforge \
+          sudo apt-get install librsvg2-bin potrace npm nodejs fontforge \
             devscripts python3-fontforge python3-pip python3-yaml imagemagick \
             make debhelper build-essential
 

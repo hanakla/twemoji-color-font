@@ -209,7 +209,7 @@ Overview:
 
 Requires:
 
-* Inkscape 1.0+
+* librsvg (rsvg-convert)
 * Imagemagick
 * potrace/mkbitmap
 * FontTools 4.14+
@@ -224,7 +224,7 @@ Setup and build on Ubuntu 20.04 LTS:
 
 ```sh
 sudo apt-get update
-sudo apt-get install inkscape potrace npm nodejs fontforge \
+sudo apt-get install librsvg2-bin potrace npm nodejs fontforge \
 devscripts python3-fontforge python3-pip python3-yaml imagemagick \
 git make debhelper build-essential
 sudo npm install -g svgo
