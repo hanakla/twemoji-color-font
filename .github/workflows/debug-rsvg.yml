@@ -21,8 +21,8 @@ jobs:
               convert out/$b.$k.png -gravity center -extent 1066x1066 out/$b.$k.bmp
               mkbitmap -g -s 1 -f 10 -o out/$b.$k.pgm out/$b.$k.bmp
             done
-            png=$(compare -metric RMSE out/$b.ink.png out/$b.rsvg.png null: 2>&1 | sed -E 's/.*\((.*)\).*/\1/')
-            pgm=$(compare -metric AE out/$b.ink.pgm out/$b.rsvg.pgm null: 2>&1)
+            png=$( (compare -metric RMSE out/$b.ink.png out/$b.rsvg.png null: 2>&1 || true) | sed -E 's/.*\((.*)\).*/\1/')
+            pgm=$(compare -metric AE out/$b.ink.pgm out/$b.rsvg.pgm null: 2>&1 || true)
             echo "$b $png $pgm"
           done < list.txt > result.txt
           echo "== PNG RMSE (normalized) top 10"; sort -k2 -g -r result.txt | head -10
