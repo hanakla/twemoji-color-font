@@ -1,0 +1,35 @@
+name: Debug rsvg comparison
+
+on: push
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y inkscape librsvg2-bin imagemagick potrace
+      - name: Render and compare
+        run: |
+          mkdir -p out
+          ls assets/twemoji-svg | shuf -n 400 --random-source=<(yes) > list.txt
+          time (while read f; do inkscape -w 1000 -h 1000 --export-filename out/${f%.svg}.ink.png assets/twemoji-svg/$f 2>/dev/null; done < list.txt)
+          time (while read f; do rsvg-convert -w 1000 -h 1000 -o out/${f%.svg}.rsvg.png assets/twemoji-svg/$f; done < list.txt)
+          while read f; do
+            b=${f%.svg}
+            # Same post-processing as the Makefile, then compare the traced bitmaps
+            for k in ink rsvg; do
+              convert out/$b.$k.png -gravity center -extent 1066x1066 out/$b.$k.bmp
+              mkbitmap -g -s 1 -f 10 -o out/$b.$k.pgm out/$b.$k.bmp
+            done
+            png=$(compare -metric RMSE out/$b.ink.png out/$b.rsvg.png null: 2>&1 | sed -E 's/.*\((.*)\).*/\1/')
+            pgm=$(compare -metric AE out/$b.ink.pgm out/$b.rsvg.pgm null: 2>&1)
+            echo "$b $png $pgm"
+          done < list.txt > result.txt
+          echo "== PNG RMSE (normalized) top 10"; sort -k2 -g -r result.txt | head -10
+          echo "== traced PGM differing pixels top 10"; sort -k3 -g -r result.txt | head -10
+          awk '{s+=$2; p+=$3} END {print "mean RMSE", s/NR, "mean differing pixels", p/NR, "of", 1066*1066}' result.txt
+          identify out/$(head -1 list.txt | sed 's/.svg//').ink.png out/$(head -1 list.txt | sed 's/.svg//').rsvg.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rsvg-compare
+          path: out/
