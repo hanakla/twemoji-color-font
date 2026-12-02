@@ -85,6 +85,8 @@ deb-package: linux-package
 	rm -rf build/$(DEB_PACKAGE)-$(VERSION)
 	cp build/$(LINUX_PACKAGE).tar.gz build/$(DEB_PACKAGE)_$(VERSION).orig.tar.gz
 	cp -R build/$(LINUX_PACKAGE) build/$(DEB_PACKAGE)-$(VERSION)
+	# debuild looks for the orig tarball of the latest changelog version
+	cd build/$(DEB_PACKAGE)-$(VERSION); dch --newversion $(VERSION)-1 --maintmaint --preserve --distribution unstable "Update to twemoji $(VERSION)."
 	cd build/$(DEB_PACKAGE)-$(VERSION); debuild -us -uc
 	# cd build/$(DEB_PACKAGE)-$(VERSION); debuild -S
 	# cd build dput ppa:eosrei/fonts $(DEB_PACKAGE)_$(VERSION)_source.changes
@@ -119,13 +121,14 @@ copy-extra: build/svg-bw
 	cp $(SVG_EXTRA_BW)/* build/svg-bw/
 
 # Create black SVG traces of the color SVGs to use as glyphs.
-# 1. Make the Twemoji SVG into a PNG with Inkscape
+# 1. Make the Twemoji SVG into a PNG with Inkscape. Inkscape runs one at a
+#    time because concurrent instances randomly abort with Gio::DBus::Error.
 # 2. Make the PNG into a BMP with ImageMagick and add margin by increasing the
 #    canvas size to allow the outer "stroke" to fit.
 # 3. Make the BMP into a Edge Detected PGM with mkbitmap
 # 4. Make the PGM into a black SVG trace with potrace
 build/svg-bw/%.svg: build/staging/%.svg | build/svg-bw
-	inkscape -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
+	flock $(TMP)/inkscape.lock inkscape -w 1000 -h 1000 $(INKSCAPE_EXPORT_FLAGS) $(TMP)/$(*F).png $<
 	convert $(TMP)/$(*F).png -gravity center -extent 1066x1066 $(TMP)/$(*F).bmp
 	rm $(TMP)/$(*F).png
 	mkbitmap -g -s 1 -f 10 -o $(TMP)/$(*F).pgm $(TMP)/$(*F).bmp
